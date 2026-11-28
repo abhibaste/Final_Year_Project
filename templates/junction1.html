@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Junction 1 | Dynamic Traffic Signal Control</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    <!-- PDF Generation Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+</head>
+
+<body>
+    <header class="header">
+        <div class="logo-area">
+            <a href="/" style="text-decoration: none; color: inherit; display: flex; align-items: center; gap: 12px;">
+                <div class="logo-img">
+                    <img src="{{ url_for('static', filename='logo.png') }}" alt="Logo"
+                        style="height: 80px; width: auto;">
+                </div>
+                <div class="logo-text">
+                    <h1>Dynamic Traffic Signal Control</h1>
+                </div>
+            </a>
+        </div>
+
+        <div class="header-controls">
+            <div class="selector-group">
+                <select id="junction-selector"
+                    onchange="window.location.href = this.value === 'all' ? '/' : (this.value === 'TL1' ? '/tl1' : '/tl2')">
+                    <option value="all">All Junctions</option>
+                    <option value="TL1" selected>Junction 1 (TL1)</option>
+                    <option value="TL2">Junction 2 (TL2)</option>
+                </select>
+            </div>
+            <div class="time-display">
+                <span id="current-time">00:00:00 PM</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="main-container">
+        <div class="page-title">
+            <h2>Junction 1 - Main Street & Park Ave</h2>
+            <p>Detailed junction monitoring and analytics</p>
+        </div>
+
+        <div class="kpi-row">
+            <div class="card kpi-card">
+                <div class="kpi-info">
+                    <h3>Total Vehicles</h3>
+                    <div class="kpi-value" id="kpi-total-vehicles">0</div>
+                </div>
+            </div>
+            <div class="card kpi-card">
+                <div class="kpi-info">
+                    <h3>Efficiency Score</h3>
+                    <div class="kpi-value" id="kpi-efficiency">0%</div>
+                </div>
+            </div>
+            <div class="card kpi-card">
+                <div class="kpi-info">
+                    <h3>Average Waiting Time</h3>
+                    <div class="kpi-value" id="kpi-avg-wait">0 sec</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="dashboard-grid">
+            <!-- Signal Phase Visualizer -->
+            <div class="card" style="grid-column: span 12; display: flex; flex-direction: column; align-items: center;">
+                <div class="junction-card-header" style="width: 100%;">
+                    <h3>Signal Phase Status</h3>
+                </div>
+
+                <div style="display: flex; gap: 80px; align-items: center; margin: 20px 0;">
+                    <div style="text-align: center;">
+                        <span style="font-size: 11px; color: var(--text-muted); text-transform: uppercase;">Current
+                            Phase</span>
+                        <div id="status-current-phase"
+                            style="font-weight: 700; font-size: 1.1rem; color: var(--text-main);">North Green</div>
+                    </div>
+
+                    <!-- Circular Timer -->
+                    <div
+                        style="position: relative; width: 100px; height: 100px; display: flex; align-items: center; justify-content: center; border: 4px solid var(--primary); border-radius: 50%;">
+                        <div id="central-timer" style="font-size: 1.5rem; font-weight: 700; color: var(--primary);">20
+                        </div>
+                        <span
+                            style="position: absolute; bottom: 15px; font-size: 0.6rem; text-transform: uppercase;">Allocated</span>
+                    </div>
+
+                    <div style="text-align: center;">
+                        <span style="font-size: 11px; color: var(--text-muted); text-transform: uppercase;">Next
+                            Phase</span>
+                        <div id="status-next-phase"
+                            style="font-weight: 700; font-size: 1.1rem; color: var(--text-main);">East Green</div>
+                    </div>
+                </div>
+
+                <!-- Signal Units -->
+                <div class="signal-unit-grid" style="width: 100%; max-width: 800px;">
+                    <div style="text-align: center;">
+                        <div class="signal-vertical-case" id="signal-north">
+                            <div class="signal-light red"></div>
+                            <div class="signal-light yellow"></div>
+                            <div class="signal-light green"></div>
+                        </div>
+                        <div class="arm-name">NORTH</div>
+                    </div>
+                    <div style="text-align: center;">
+                        <div class="signal-vertical-case" id="signal-south">
+                            <div class="signal-light red"></div>
+                            <div class="signal-light yellow"></div>
+                            <div class="signal-light green"></div>
+                        </div>
+                        <div class="arm-name">SOUTH</div>
+                    </div>
+                    <div style="text-align: center;">
+                        <div class="signal-vertical-case" id="signal-east">
+                            <div class="signal-light red"></div>
+                            <div class="signal-light yellow"></div>
+                            <div class="signal-light green"></div>
+                        </div>
+                        <div class="arm-name">EAST</div>
+                    </div>
+                    <div style="text-align: center;">
+                        <div class="signal-vertical-case" id="signal-west">
+                            <div class="signal-light red"></div>
+                            <div class="signal-light yellow"></div>
+                            <div class="signal-light green"></div>
+                        </div>
+                        <div class="arm-name">WEST</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Analytics Row 1 -->
+            <div class="card chart-container-medium">
+                <div class="junction-card-header">
+                    <h3>Allocated Green Time by Direction</h3>
+                </div>
+                <div style="height: 250px;">
+                    <canvas id="allocatedTimeChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card chart-container-medium">
+                <div class="junction-card-header">
+                    <h3>Waiting Vehicles by Direction</h3>
+                </div>
+                <div style="height: 250px;">
+                    <canvas id="waitingVehiclesChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Analytics Row 2 -->
+            <div class="card chart-container-medium">
+                <div class="junction-card-header">
+                    <h3>Vehicles Passed by Direction</h3>
+                </div>
+                <div style="height: 250px;">
+                    <canvas id="vehiclesPassedChart"></canvas>
+                </div>
+            </div>
+
+            <div class="card chart-container-medium">
+                <div class="junction-card-header">
+                    <h3>Vehicle Type Distribution</h3>
+                </div>
+                <div style="height: 250px;">
+                    <canvas id="vehicleTypeDetailChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Detailed Logs -->
+            <div class="card event-log">
+                <div class="junction-card-header">
+                    <h3>Alerts & Logs for Junction 1</h3>
+                </div>
+                <div id="alert-items">
+                    <!-- Logs injected here -->
+                </div>
+            </div>
+
+            <!-- Official Report Center -->
+            <div class="report-center-grid">
+                <div class="junction-card-header">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                            <polyline points="14 2 14 8 20 8" />
+                            <line x1="16" y1="13" x2="8" y2="13" />
+                            <line x1="16" y1="17" x2="8" y2="17" />
+                            <polyline points="10 9 9 9 8 9" />
+                        </svg>
+                        <h3>Official Reporting Center</h3>
+                    </div>
+                </div>
+                <p style="font-size: 0.875rem; color: var(--text-muted);">Generate a professional traffic audit report
+                    for police department or city officials.</p>
+
+                <div class="report-controls">
+                    <div class="control-item">
+                        <label>Report Date</label>
+                        <input type="date" id="report-date">
+                    </div>
+                    <div class="control-item">
+                        <label>Start Time</label>
+                        <input type="time" id="report-start" value="08:00">
+                    </div>
+                    <div class="control-item">
+                        <label>End Time</label>
+                        <input type="time" id="report-end" value="20:00">
+                    </div>
+                    <button class="btn-report" onclick="applyTimeRangeFilter()"
+                        title="Confirm and lock measurement window">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="12" r="10" />
+                            <polyline points="12 6 12 12 16 14" />
+                        </svg>
+                        OK
+                    </button>
+                    <button class="btn-report" onclick="generatePDFReport()">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                            <polyline points="7 10 12 15 17 10" />
+                            <line x1="12" y1="15" x2="12" y2="3" />
+                        </svg>
+                        Generate Official Report
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script src="{{ url_for('static', filename='config.js') }}"></script>
+    <script src="{{ url_for('static', filename='dashboard.js') }}"></script>
+    <script>
+        window.currentPage = 'TL1';
+    </script>
+</body>
+
+</html>

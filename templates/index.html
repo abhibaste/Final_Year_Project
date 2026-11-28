@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic Traffic Signal Control | Smart Traffic Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Firebase SDK (Compat) -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+</head>
+
+<body>
+    <header class="header">
+        <div class="logo-area">
+            <div class="logo-img">
+                <img src="{{ url_for('static', filename='logo.png') }}" alt="Logo" style="height: 80px; width: auto;">
+            </div>
+            <div class="logo-text">
+                <h1>Dynamic Traffic Signal Control</h1>
+            </div>
+        </div>
+
+        <div class="header-controls">
+            <!-- YOLO Launch Button -->
+            <button id="yolo-header-btn" onclick="toggleYoloPanel()" class="yolo-launch-btn">
+                <span class="yolo-pulse-dot" id="yolo-pulse-dot"></span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M8 5v14l11-7z"/>
+                </svg>
+                <span id="yolo-btn-label">YOLO Detection</span>
+            </button>
+            <div class="selector-group">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                    <circle cx="12" cy="10" r="3"></circle>
+                </svg>
+                <select id="junction-selector" onchange="window.location.href = this.value === 'all' ? '/' : (this.value === 'TL1' ? '/tl1' : '/tl2')">
+                    <option value="all" selected>All Junctions</option>
+                    <option value="TL1">Junction 1 (TL1)</option>
+                    <option value="TL2">Junction 2 (TL2)</option>
+                </select>
+            </div>
+            <div class="time-display">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                    stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 16 14"></polyline>
+                </svg>
+                <span id="current-time">00:00:00 PM</span>
+            </div>
+            <div class="user-profile">
+                <div
+                    style="width: 32px; height: 32px; border-radius: 50%; background: #e2e8f0; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600;">
+                    AJ</div>
+            </div>
+        </div>
+    </header>
+
+    <main class="main-container">
+        <div class="page-title">
+            <h2>Combined Overview</h2>
+            <p>City-wide traffic monitoring and system health dashboard</p>
+        </div>
+
+        <div class="dashboard-grid">
+            <!-- Hero Chart: Combined Traffic Flow -->
+            <div class="card chart-container-large">
+                <div class="junction-card-header">
+                    <h3>Combined Traffic Flow</h3>
+                    <div style="display: flex; gap: 8px;">
+                        <span style="font-size: 12px; font-weight: 600; color: #4f46e5;">● Junction 1</span>
+                        <span style="font-size: 12px; font-weight: 600; color: #10b981;">● Junction 2</span>
+                        <span style="font-size: 12px; font-weight: 600; color: #94a3b8;">● Total</span>
+                    </div>
+                </div>
+                <div style="height: 320px;">
+                    <canvas id="heroTrafficChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Distribution Chart: Vehicle Type -->
+            <div class="card chart-container-medium">
+                <div class="junction-card-header">
+                    <h3>Combined Vehicle Type Distribution</h3>
+                </div>
+                <div style="height: 280px; display: flex; align-items: center; justify-content: center;">
+                    <canvas id="vehicleTypeChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Distribution Chart: Queues -->
+            <div class="card chart-container-medium">
+                <div class="junction-card-header">
+                    <h3>Combined Waiting Queue by Direction</h3>
+                </div>
+                <div style="height: 280px;">
+                    <canvas id="waitingQueueChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Junction Summaries -->
+            <div class="junction-summary-row">
+                <div class="card">
+                    <div class="junction-card-header">
+                        <h3>Junction 1 - Main Street & Park Ave</h3>
+                    </div>
+                    <div class="stats-list">
+                        <div class="stat-item">
+                            <span class="stat-label">Current Phase</span>
+                            <span class="stat-val" id="tl1-current-phase">Unknown</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Waiting Count</span>
+                            <span class="stat-val" id="tl1-waiting">0 vehicles</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Vehicles Passed</span>
+                            <span class="stat-val" id="tl1-passed">0</span>
+                        </div>
+                    </div>
+                    <a href="/tl1" class="btn-primary">View Details →</a>
+                </div>
+
+                <div class="card">
+                    <div class="junction-card-header">
+                        <h3>Junction 2 - Broadway & 5th Avenue</h3>
+                    </div>
+                    <div class="stats-list">
+                        <div class="stat-item">
+                            <span class="stat-label">Current Phase</span>
+                            <span class="stat-val" id="tl2-current-phase">Unknown</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Waiting Count</span>
+                            <span class="stat-val" id="tl2-waiting">0 vehicles</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Vehicles Passed</span>
+                            <span class="stat-val" id="tl2-passed">0</span>
+                        </div>
+                    </div>
+                    <a href="/tl2" class="btn-primary">View Details →</a>
+                </div>
+            </div>
+
+            <!-- ══════════════ YOLO VIDEO PANEL ══════════════ -->
+            <div id="yolo-panel" class="yolo-panel" style="display:none;">
+                <div class="yolo-panel-header">
+                    <div style="display:flex; align-items:center; gap:10px;">
+                        <div class="yolo-status-badge" id="yolo-status-badge">● IDLE</div>
+                        <h3 style="font-size:1rem; font-weight:700; color:#fff;">🎯 YOLO Vehicle Detection — Live Feed (Vidhya Vikas Circle, gangapur road, Nashik )</h3>
+                    </div>
+                    <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+                        <select id="yolo-video-select" class="yolo-video-select">
+                            <option value="">⏳ Loading videos...</option>
+                        </select>
+                        <button id="yolo-start-btn" class="yolo-ctrl-btn start" onclick="startYolo()">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                            Video
+                        </button>
+                        <button id="yolo-cam-btn" class="yolo-ctrl-btn camera" onclick="startCamera()">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                            Camera
+                        </button>
+                        <button id="yolo-stop-btn" class="yolo-ctrl-btn stop" onclick="stopAll()">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h12v12H6z"/></svg>
+                            Stop
+                        </button>
+                        <button class="yolo-ctrl-btn close" onclick="closeYoloPanel()">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                            Close
+                        </button>
+                    </div>
+                </div>
+
+                <div class="yolo-body">
+                    <!-- Video Stream -->
+                    <div class="yolo-video-wrap">
+                        <div id="yolo-placeholder" class="yolo-placeholder">
+                            <div style="text-align:center;">
+                                <div style="font-size:3rem;">🎥</div>
+                                <p style="margin-top:10px; color:#94a3b8; font-size:0.9rem;">
+                                    Select a video → click <strong style='color:#a78bfa;'>▶ Video</strong><br>
+                                    or click <strong style='color:#22d3ee;'>📷 Camera</strong> for live webcam detection
+                                </p>
+                            </div>
+                        </div>
+                        <img id="yolo-stream-img" src="" alt="YOLO Stream"
+                             style="display:none; width:100%; border-radius:8px; border:1px solid #334155;">
+                    </div>
+
+                    <!-- Live Stats -->
+                    <div class="yolo-stats-panel">
+                        <h4 style="color:#a78bfa; font-size:0.8rem; text-transform:uppercase; letter-spacing:.08em; margin-bottom:14px;">Live Counts</h4>
+                        <div class="yolo-stat-row">
+                            <span style="color:#00ffaa;">🟢 Vehicles IN</span>
+                            <span id="ys-in" class="yolo-stat-num">0</span>
+                        </div>
+                        <div class="yolo-stat-row">
+                            <span style="color:#f97316;">🔴 Vehicles OUT</span>
+                            <span id="ys-out" class="yolo-stat-num">0</span>
+                        </div>
+                        <div class="yolo-stat-row">
+                            <span style="color:#60a5fa;">📊 Net Flow</span>
+                            <span id="ys-net" class="yolo-stat-num">0</span>
+                        </div>
+                        <div style="margin-top:16px; padding-top:14px; border-top:1px solid #334155;">
+                            <div style="font-size:0.7rem; color:#64748b; text-transform:uppercase; margin-bottom:6px;">Model Status</div>
+                            <div id="ys-status" style="font-size:0.85rem; font-weight:600; color:#a78bfa;">Idle</div>
+                        </div>
+                        <div style="margin-top:16px;">
+                            <div style="font-size:0.7rem; color:#64748b; text-transform:uppercase; margin-bottom:6px;">Model</div>
+                            <div style="font-size:0.75rem; color:#94a3b8;">YOLOv8n · Vehicle Detection</div>
+                            <div style="font-size:0.75rem; color:#94a3b8; margin-top:4px;">Classes: Car, Bus, Truck, Motorcycle</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Alerts & Events -->
+            <div class="card event-log">
+                <div class="junction-card-header">
+                    <h3>Alerts & Recent Events</h3>
+                </div>
+                <div id="alert-items">
+                    <!-- Logs will be injected here -->
+                    <div class="log-item info">Monitoring system online. All sensors active.</div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer style="padding: 24px; text-align: center; color: var(--text-muted); font-size: 0.75rem;">
+        © 2026 Dynamic Traffic Signal Control — Smart Signals, Smoother Streets
+    </footer>
+
+    <script src="{{ url_for('static', filename='config.js') }}"></script>
+    <script src="{{ url_for('static', filename='dashboard.js') }}"></script>
+    <script>
+        window.currentPage = 'home';
+
+        // ── YOLO Panel Logic ──────────────────────────────────────────────────
+        let yoloPanelOpen = false;
+        let yoloRunning   = false;
+        let yoloStatTimer = null;
+        let modelReady    = false;
+
+        // Poll backend until YOLO model is preloaded, then enable buttons
+        function waitForModel() {
+            fetch('/yolo-ready')
+                .then(r => r.json())
+                .then(d => {
+                    if (d.ready) {
+                        modelReady = true;
+                        // Enable buttons + update labels
+                        ['yolo-start-btn','yolo-cam-btn','yolo-stop-btn'].forEach(id => {
+                            const el = document.getElementById(id);
+                            if (el) el.disabled = false;
+                        });
+                        const badge = document.getElementById('yolo-status-badge');
+                        if (badge && badge.textContent.includes('Loading'))
+                            badge.textContent = '● IDLE';
+                        // Update header button
+                        const lbl = document.getElementById('yolo-btn-label');
+                        if (lbl && lbl.textContent.includes('Loading'))
+                            lbl.textContent = 'YOLO Detection';
+                    } else {
+                        setTimeout(waitForModel, 800); // retry every 0.8s
+                    }
+                })
+                .catch(() => setTimeout(waitForModel, 1000));
+        }
+
+        // Disable buttons and show loading state until model ready
+        window.addEventListener('DOMContentLoaded', () => {
+            ['yolo-start-btn','yolo-cam-btn'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.disabled = true;
+                    el.style.opacity = '0.5';
+                    el.title = 'YOLO model loading, please wait...';
+                }
+            });
+            // Re-enable when ready (also removes opacity)
+            const origWait = waitForModel;
+            waitForModel = function() {
+                fetch('/yolo-ready').then(r => r.json()).then(d => {
+                    if (d.ready) {
+                        modelReady = true;
+                        ['yolo-start-btn','yolo-cam-btn'].forEach(id => {
+                            const el = document.getElementById(id);
+                            if (el) { el.disabled = false; el.style.opacity = '1'; el.title = ''; }
+                        });
+                        const lbl = document.getElementById('yolo-btn-label');
+                        if (lbl && lbl.textContent.includes('Loading'))
+                            lbl.textContent = 'YOLO Detection';
+                    } else {
+                        setTimeout(waitForModel, 800);
+                    }
+                }).catch(() => setTimeout(waitForModel, 1000));
+            };
+            waitForModel();
+        });
+
+        // Dynamically load video list from backend
+        function loadVideoList() {
+            fetch('/yolo-videos')
+                .then(r => r.json())
+                .then(videos => {
+                    const sel = document.getElementById('yolo-video-select');
+                    sel.innerHTML = '';
+                    if (videos.length === 0) {
+                        sel.innerHTML = '<option value="">No videos found</option>';
+                        return;
+                    }
+                    // Sort: put InputVideo first, then alphabetically
+                    videos.sort((a, b) => {
+                        if (a === 'InputVideo.mp4') return -1;
+                        if (b === 'InputVideo.mp4') return  1;
+                        return a.localeCompare(b);
+                    });
+                    videos.forEach(v => {
+                        const opt = document.createElement('option');
+                        opt.value = v;
+                        opt.textContent = v;
+                        sel.appendChild(opt);
+                    });
+                })
+                .catch(() => {
+                    document.getElementById('yolo-video-select').innerHTML =
+                        '<option value="">⚠ Could not load videos</option>';
+                });
+        }
+
+        function toggleYoloPanel() {
+            yoloPanelOpen = !yoloPanelOpen;
+            const panel = document.getElementById('yolo-panel');
+            panel.style.display = yoloPanelOpen ? 'block' : 'none';
+            if (yoloPanelOpen) {
+                loadVideoList();   // ← refresh list every time panel opens
+                panel.style.animation = 'yoloSlideIn 0.35s cubic-bezier(.16,1,.3,1)';
+                setTimeout(() => panel.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+            } else {
+                closeYoloPanel();
+            }
+        }
+
+        function closeYoloPanel() {
+            stopYolo();
+            yoloPanelOpen = false;
+            document.getElementById('yolo-panel').style.display = 'none';
+        }
+
+        function startYolo() {
+            const video = document.getElementById('yolo-video-select').value;
+            fetch('/yolo-start', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ video })
+            }).then(r => r.json()).then(d => {
+                yoloRunning = true;
+                document.getElementById('yolo-placeholder').style.display = 'none';
+                const img = document.getElementById('yolo-stream-img');
+                img.src = '/yolo-stream?t=' + Date.now();
+                img.style.display = 'block';
+                document.getElementById('yolo-status-badge').textContent = '● LIVE';
+                document.getElementById('yolo-status-badge').style.background = '#16a34a';
+                document.getElementById('yolo-pulse-dot').style.background = '#22c55e';
+                document.getElementById('yolo-btn-label').textContent = 'YOLO Live ●';
+                startStatPolling();
+            });
+        }
+
+        function startCamera() {
+            stopAll(false);   // stop any existing stream first (silent)
+            fetch('/yolo-camera-start', { method: 'POST' })
+                .then(r => r.json()).then(d => {
+                    yoloRunning = true;
+                    document.getElementById('yolo-placeholder').style.display = 'none';
+                    const img = document.getElementById('yolo-stream-img');
+                    img.src = '/yolo-stream?t=' + Date.now();
+                    img.style.display = 'block';
+
+                    // Update badge → CAMERA LIVE
+                    const badge = document.getElementById('yolo-status-badge');
+                    badge.textContent = '📷 CAMERA LIVE';
+                    badge.style.background = '#0891b2';
+
+                    document.getElementById('yolo-pulse-dot').style.background = '#22d3ee';
+                    document.getElementById('yolo-btn-label').textContent = '📷 Camera Live ●';
+                    document.getElementById('yolo-cam-btn').style.background = '#0e7490';
+                    startStatPolling();
+                });
+        }
+
+        function stopAll(showStopped = true) {
+            fetch('/yolo-stop', { method: 'POST' });
+            yoloRunning = false;
+            const img = document.getElementById('yolo-stream-img');
+            if (img) { img.src = ''; img.style.display = 'none'; }
+            const ph = document.getElementById('yolo-placeholder');
+            if (ph) ph.style.display = 'flex';
+            if (showStopped) {
+                const badge = document.getElementById('yolo-status-badge');
+                if (badge) { badge.textContent = '● STOPPED'; badge.style.background = '#dc2626'; }
+                const dot = document.getElementById('yolo-pulse-dot');
+                if (dot) dot.style.background = '#ef4444';
+                document.getElementById('yolo-btn-label').textContent = 'YOLO Detection';
+            }
+            // Reset camera button colour
+            const camBtn = document.getElementById('yolo-cam-btn');
+            if (camBtn) camBtn.style.background = '';
+            if (yoloStatTimer) { clearInterval(yoloStatTimer); yoloStatTimer = null; }
+        }
+
+        function stopYolo()  { stopAll(true); }
+
+        function startStatPolling() {
+            if (yoloStatTimer) clearInterval(yoloStatTimer);
+            yoloStatTimer = setInterval(() => {
+                fetch('/yolo-stats').then(r => r.json()).then(d => {
+                    document.getElementById('ys-in').textContent  = d.in  || 0;
+                    document.getElementById('ys-out').textContent = d.out || 0;
+                    document.getElementById('ys-net').textContent = (d.net >= 0 ? '+' : '') + (d.net || 0);
+                    // Show mode in status
+                    const modeTag = d.mode === 'camera' ? ' 📷' : '';
+                    document.getElementById('ys-status').textContent =
+                        d.status === 'running' ? '🟢 Running' + modeTag :
+                        d.status === 'stopped' ? '🔴 Stopped' :
+                        d.status === 'idle'    ? '⚪ Idle' : d.status;
+                });
+            }, 1500);
+        }
+    </script>
+</body>
+
+</html>
